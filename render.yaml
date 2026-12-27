@@ -1,0 +1,27 @@
+# Render Blueprint for deploying the WhatsApp medical-information chatbot
+# on Render's free web service tier. Secret values are NOT stored in git.
+services:
+  - type: web
+    name: whatsapp-medbot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /health
+    envVars:
+      - key: WA_VERIFY_TOKEN
+        sync: false
+      - key: WA_ACCESS_TOKEN
+        sync: false
+      - key: WA_PHONE_NUMBER_ID
+        sync: false
+      - key: WA_APP_SECRET
+        sync: false
+      - key: LLM_PROVIDER
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      # Optional vars you can add manually in the Render dashboard:
+      # OPENFDA_API_KEY, RATE_LIMIT_PER_HOUR (default 15), MAX_DISTANCE (default 0.75)

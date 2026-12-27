@@ -1,0 +1,11 @@
+# secrets
+.env
+# local vector database (rebuilt automatically on startup from ./kb)
+chroma_store/
+# NOTE: kb/ is intentionally NOT ignored so the host has the data to build the index.
+# python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.pytest_cache/

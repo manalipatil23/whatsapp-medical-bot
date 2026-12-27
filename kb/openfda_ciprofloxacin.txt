@@ -1,0 +1,25 @@
+SOURCE: openFDA drug label (U.S. FDA)
+URL: https://api.fda.gov/drug/label.json?search=openfda.generic_name:"ciprofloxacin"&limit=1
+TITLE: Ciprofloxacin (US generic name: ciprofloxacin) - drug label information
+
+Uses:
+INDICATIONS AND USAGE Ciprofloxacin ophthalmic solution is indicated for the treatment of infections caused by susceptible strains of the designated microorganisms in the conditions listed below: Corneal Ulcers: Pseudomonas aeruginosa Serratia marcescens * Staphylococcus aureus Staphylococcus epidermidis Streptococcus pneumoniae Streptococcus (Viridans Group) * Conjunctivitis: Haemophilus influenzae Staphylococcus aureus Staphylococcus epidermidis Streptococcus pneumoniae *Efficacy for this organism was studied in fewer than 10 infections.
+
+Contraindications:
+A history of hypersensitivity to ciprofloxacin or any other component of the medication is a contraindication to its use.
+A history of hypersensitivity to other quinolones may also contraindicate the use of ciprofloxacin.
+
+Warnings and precautions:
+NOT FOR INJECTION INTO THE EYE.
+Serious and occasionally fatal hypersensitivity (anaphylactic) reactions, some following the first dose, have been reported in patients receiving systemic quinolone therapy.
+Some reactions were accompanied by cardiovascular collapse, loss of consciousness, tingling, pharyngeal or facial edema, dyspnea, urticaria, and itching.
+Only a few patients had a history of hypersensitivity reactions.
+Serious anaphylactic reactions require immediate emergency treatment with epinephrine and other resuscitation measures, including oxygen, intravenous fluids, intravenous antihistamines, corticosteroids, pressor amines and airway management, as clinically indicated.
+Remove contact lenses before using.
+
+Adverse reactions:
+The most frequently reported drug related adverse reaction was local burning or discomfort.
+In corneal ulcer studies with frequent administration of the drug, white crystalline precipitates were seen in approximately 17% of patients (see PRECAUTIONS ).
+Other reactions occurring in less than 10% of patients included lid margin crusting, crystals/scales, foreign body sensation, itching, conjunctival hyperemia and a bad taste following instillation.
+Additional events occurring in less than 1% of patients included corneal staining, keratopathy/keratitis, allergic reactions, lid edema, tearing, photophobia, corneal infiltrates, nausea and decreased vision.
+To report SUSPECTED ADVERSE REACTIONS, contact LEADING PHARMA AT 1-844-740-7500 or FDA at 1-800-FDA-1088 or www.fda.gov/medwatch

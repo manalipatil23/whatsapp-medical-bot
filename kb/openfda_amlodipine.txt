@@ -1,0 +1,60 @@
+SOURCE: openFDA drug label (U.S. FDA)
+URL: https://api.fda.gov/drug/label.json?search=openfda.generic_name:"amlodipine"&limit=1
+TITLE: Amlodipine (US generic name: amlodipine) - drug label information
+
+Uses:
+1 INDICATIONS AND USAGE Amlodipine besylate tablets are calcium channel blocker and may be used alone or in combination with other antihypertensive and antianginal agents for the treatment of: •Hypertension ( 1.1 ) о Amlodipine besylate tablets are indicated for the treatment of hypertension, to lower blood pressure.
+Lowering blood pressure reduces the risk of fatal and nonfatal cardiovascular events, primarily strokes and myocardial infarctions.
+•Coronary Artery Disease ( 1.2 ) о Chronic Stable Angina о Vasospastic Angina (Prinzmetal's or Variant Angina) о Angiographically Documented Coronary Artery Disease in patients without heart failure or an ejection fraction < 40% 1.1 Hypertension Amlodipine besylate tablets are indicated for the treatment of hypertension, to lower blood pressure.
+Lowering blood pressure reduces the risk of fatal and nonfatal cardiovascular events, primarily strokes and myocardial infarctions.
+These benefits have been seen in controlled trials of antihypertensive drugs from a wide variety of pharmacologic classes including amlodipine besylate.
+Control of high blood pressure should be part of comprehensive cardiovascular risk management, including, as appropriate, lipid control, diabetes management, antithrombotic therapy, smoking cessation, exercise, and limited sodium intake.
+Many patients will require more than one drug to achieve blood pressure goals.
+For specific advice on goals and management, see published guidelines, such as those of the National High Blood Pressure Education Program's Joint National Committee on Prevention, Detection, Evaluation, and Treatment of High Blood Pressure (JNC).
+Numerous antihypertensive drugs, from a variety of pharmacologic classes and with different mechanisms of action, have been shown in randomized controlled trials to reduce cardiovascular morbidity and mortality, and it can be concluded that it is blood pressure reduction, and not some other pharmacologic property of the drugs, that is largely responsible for those benefits.
+The largest and most consistent cardiovascular outcome benefit has been a reduction in the risk of stroke, but reductions in myocardial infarction and cardiovascular mortality also have been seen regularly.
+Elevated systolic or diastolic pressure causes increased cardiovascular risk, and the absolute risk increase per mmHg is greater at higher blood pressures, so that even modest reductions of severe hypertension can provide substantial benefit.
+Relative risk reduction from blood pressure reduction is similar across populations with varying absolute risk, so the absolute benefit is greater in patients who are at higher risk independent of their hypertension (for example, patients with diabetes or hyperlipidemia), and such patients would be expected to benefit from more aggressive treatment to a lower blood pressure goal.
+Some antihypertensive drugs have smaller blood pressure effects (as monotherapy) in black patients, and many antihypertensive drugs have addi
+
+Contraindications:
+4 CONTRAINDICATIONS Known sensitivity to amlodipine ( 4 ) Amlodipine besylate tablets are contraindicated in patients with known sensitivity to amlodipine.
+
+Warnings and precautions:
+5 WARNINGS AND PRECAUTIONS Symptomatic hypotension is possible, particularly in patients with severe aortic stenosis.
+However, acute hypotension is unlikely.
+( 5.1 ) Worsening angina and acute myocardial infarction can develop after starting or increasing the dose of amlodipine, particularly in patients with severe obstructive coronary artery disease.
+( 5.2 ) Titrate slowly in patients with severe hepatic impairment.
+( 5.3 ) 5.1 Hypotension Symptomatic hypotension is possible, particularly in patients with severe aortic stenosis.
+Because of the gradual onset of action, acute hypotension is unlikely.
+5.2 Increased Angina or Myocardial Infarction Worsening angina and acute myocardial infarction can develop after starting or increasing the dose of amlodipine, particularly in patients with severe obstructive coronary artery disease.
+5.3 Patients with Hepatic Failure Because amlodipine besylate is extensively metabolized by the liver and the plasma elimination half-life (t 1/2 ) is 56 hours in patients with impaired hepatic function, titrate slowly when administering amlodipine besylate to patients with severe hepatic impairment.
+
+Adverse reactions:
+6 ADVERSE REACTIONS Most common adverse reaction to amlodipine is edema which occurred in a dose related manner.
+Other adverse experiences not dose related but reported with an incidence >1.0% are fatigue, nausea, abdominal pain, and somnolence.
+( 6 ) To report SUSPECTED ADVERSE REACTIONS, contact Lupin Pharmaceuticals, Inc.
+at 1-800-399-2561 or www.lupinpharmaceuticals.com or FDA at 1-800-FDA-1088 or www.fda.gov/medwatch.
+6.1 Clinical Trials Experience Because clinical trials are conducted under widely varying conditions, adverse reaction rates observed in the clinical trials of a drug cannot be directly compared to rates in the clinical trials of another drug and may not reflect the rates observed in practice.
+Amlodipine has been evaluated for safety in more than 11,000 patients in U.S.
+and foreign clinical trials.
+Most adverse reactions reported during therapy with amlodipine were of mild or moderate severity.
+The most commonly reported side effects more frequent than placebo are reflected in the table below.
+The incidence (%) of side effects that occurred in a dose related manner are as follows: Amlodipine Placebo 2 .
+Central and Peripheral Nervous System hypoesthesia, neuropathy peripheral, paresthesia, tremor, vertigo.
+Gastrointestinal anorexia, constipation, dysphagia, diarrhea, flatulence, pancreatitis, vomiting, gingival hyperplasia.
+General allergic reaction, asthenia, 1 back pain, hot flushes, malaise, pain, rigors, weight gain, weight decrease.
+Musculoskeletal System arthralgia, arthrosis, muscle cramps, 1 myalgia.
+Psychiatric sexual dysfunction (male 1 and female), insomnia, nervousness, depression, abnormal dreams, anxiety, depersonalization.
+Respiratory System dyspnea, 1 epistaxis.
+Skin and Appendages angioedema, erythema multiforme, pruritus, 1 rash, 1 rash erythematous, rash maculopapular.
+Special Senses abnormal vision, conjunctivitis, diplopia, eye pain, tinnitus.
+Urinary System micturition frequency, micturition disorder, nocturia.
+Autonomic Nervous System dry mouth, sweating increased.
+Metabolic and Nutritional hyperglycemia, thirst.
+Hemopoietic leukopenia, purpura, thrombocytopenia.
+1 These events occurred in less than 1% in placebo-controlled trials, but the incidence of these side effects was between 1% and 2% in all multiple dose studies.
+Amlodipine therapy has not been associated with clinically significant changes in routine laboratory tests.
+No clinically relevant changes were noted in serum potassium, serum glucose, total triglycerides, total cholesterol, HDL cholesterol, uric acid, blood urea nitrogen, or creatinine.
+In the CAMELOT and PREVENT studies [see CLINICAL STUDIES (14.4) ] , the adverse event profile was similar to that reported previously (see above), with the most common adverse event being peripheral edema.
+6.2 Postmarketing Experience Because these reactions are reported voluntarily from a population of uncertain size, it is not always possible to reliably estimate their frequency or establish a causal r

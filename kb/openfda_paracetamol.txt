@@ -1,0 +1,35 @@
+SOURCE: openFDA drug label (U.S. FDA)
+URL: https://api.fda.gov/drug/label.json?search=openfda.generic_name:"acetaminophen"&limit=1
+TITLE: Paracetamol (US generic name: acetaminophen) - drug label information
+
+Uses:
+temporarily relieves minor aches and pains due to: headache the common cold backache minor pain of arthritis toothache muscular aches premenstrual and menstrual cramps temporarily reduces fever
+
+Purpose:
+Pain reliever/fever reducer
+
+Do not use if:
+you are allergic to acetaminophen or any of the inactive ingredients in this product with any other drug containing acetaminophen (prescription or nonprescription).
+If you are not sure whether a drug contains acetaminophen, ask a doctor or pharmacist.
+
+Warnings:
+Liver warning: This product contains acetaminophen.
+Symptoms may include: skin reddening blisters rash If a skin reaction occurs, stop use and seek medical help right away.
+Do not use if you are allergic to acetaminophen or any of the inactive ingredients in this product with any other drug containing acetaminophen (prescription or nonprescription).
+If you are not sure whether a drug contains acetaminophen, ask a doctor or pharmacist.
+Ask a doctor before use if you have liver disease.
+Ask a doctor or pharmacist before use if you are taking the blood thinning drug warfarin.
+Stop use and ask a doctor if new symptoms occur pain gets worse or lasts more than 10 days fever gets worse or lasts more than 3 days redness or swelling is present These could be signs of a serious condition.
+If pregnant or breast-feeding, ask a health professional before use.
+Keep out of reach of children.
+In case of overdose, get medical help or contact a Poison Control Center right away.
+Prompt medical attention is critical for adults as well as for children even if you do not notice any signs or symptoms.
+
+Ask a doctor before use if:
+you have liver disease.
+
+Ask a doctor or pharmacist before use if:
+you are taking the blood thinning drug warfarin.
+
+Stop use and ask a doctor if:
+new symptoms occur pain gets worse or lasts more than 10 days fever gets worse or lasts more than 3 days redness or swelling is present These could be signs of a serious condition.

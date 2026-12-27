@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — Health Information WhatsApp Bot</title>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      color: #1f2937;
+      background-color: #f9fafb;
+      margin: 0;
+      padding: 16px;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 24px 28px;
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin-top: 0;
+      color: #111827;
+    }
+    h2 {
+      font-size: 1.15rem;
+      margin-top: 1.5rem;
+      color: #111827;
+    }
+    p, li {
+      font-size: 0.98rem;
+    }
+    ul {
+      padding-left: 20px;
+    }
+    .notice {
+      background: #fef3c7;
+      border-left: 4px solid #d97706;
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin: 16px 0;
+    }
+    .updated {
+      font-size: 0.9rem;
+      color: #4b5563;
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px solid #e5e7eb;
+    }
+    @media (max-width: 480px) {
+      main {
+        padding: 18px 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy</h1>
+    <p>
+      This privacy policy explains how this WhatsApp health-information chatbot
+      (a student portfolio project) handles messages you send to it.
+    </p>
+
+    <div class="notice">
+      <strong>General information only — not medical advice.</strong>
+      This bot cannot diagnose medical conditions and cannot give medicine doses.
+      Please consult a doctor or pharmacist for medical advice.
+      In an emergency, call <strong>112</strong> (national emergency) or
+      <strong>108</strong> (ambulance) right away, or go to the nearest hospital.
+      If you are thinking of harming yourself, call Tele-MANAS at <strong>14416</strong>.
+    </div>
+
+    <h2>1. What this bot does</h2>
+    <p>
+      You can send a health question on WhatsApp in English, Hindi, or Marathi
+      (including Roman script). The bot searches a small collection of public health
+      information from MedlinePlus and openFDA drug labels and sends back a short
+      summary with a source link and a fixed disclaimer.
+    </p>
+
+    <h2>2. How your message text is processed</h2>
+    <ul>
+      <li>
+        Before any AI is used, the bot checks simple emergency keywords and basic
+        greeting/help words (like <code>hi</code> or <code>namaste</code>) locally in code.
+      </li>
+      <li>
+        For regular health questions, the text of your message (up to 500 characters)
+        is sent to a third-party AI provider configured by the bot owner to detect the
+        language, translate the question to English for searching, and write a short
+        answer from the retrieved passages.
+      </li>
+      <li>
+        <strong>Free AI tiers may use prompts to improve their products.</strong>
+        Please do not share personal details such as your name, address, phone number,
+        medical reports, or other sensitive health information.
+      </li>
+      <li>
+        Messages also pass through Meta's WhatsApp Cloud API in order to be delivered
+        to and from this bot, and are subject to Meta's own terms and privacy policy.
+      </li>
+    </ul>
+
+    <h2>3. What we do NOT store</h2>
+    <ul>
+      <li>We do <strong>not</strong> store chat histories in a database.</li>
+      <li>We do <strong>not</strong> store your phone number in a database.</li>
+      <li>We do <strong>not</strong> save personal health profiles or medical records.</li>
+    </ul>
+
+    <h2>4. Temporary memory and server logs</h2>
+    <ul>
+      <li>
+        <strong>Duplicate protection:</strong> the bot keeps up to the last 1,000
+        WhatsApp message IDs in memory so the same message is not answered twice.
+      </li>
+      <li>
+        <strong>Rate limiting:</strong> to prevent abuse and protect free API limits,
+        the bot counts how many messages arrive per hour using only a one-way
+        SHA-256 hash of the sender number in memory (never the raw phone number).
+      </li>
+      <li>
+        Both of these in-memory records are cleared automatically when the server restarts.
+      </li>
+      <li>
+        <strong>Logs:</strong> application logs record only message IDs and message
+        type (for example, <code>text</code> or <code>image</code>). Raw phone numbers
+        and message text are not logged.
+      </li>
+    </ul>
+
+    <h2>5. Contact</h2>
+    <p>
+      If you have questions about this project or privacy policy, contact:
+      <strong>[YOUR EMAIL HERE]</strong>
+    </p>
+
+    <p class="updated">Last updated: 27 December 2026</p>
+  </main>
+</body>
+</html>
