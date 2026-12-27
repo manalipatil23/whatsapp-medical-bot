@@ -25,6 +25,14 @@ services:
         sync: false
       - key: RETRIEVER
         value: keyword
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_WHATSAPP_FROM
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
       # Render free tier has 512 MB RAM, so keyword (pure-Python BM25) mode is used.
       # Local development defaults to ChromaDB when RENDER is not set.
       # Optional vars you can add manually in the Render dashboard:

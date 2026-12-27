@@ -67,6 +67,10 @@ python app.py                      # runs on http://localhost:5000
 | `MIN_KEYWORD_SCORE` | Optional. Minimum BM25 score in `keyword` mode (default `2.0`). Chunks below it are ignored |
 | `RATE_LIMIT_PER_HOUR` | Optional. Max non-emergency messages per sender per hour in memory (default `15`) |
 | `OPENFDA_API_KEY` | Optional. Free key from `open.fda.gov` for higher `fetch_data.py` rate limits |
+| `TWILIO_ACCOUNT_SID` | Optional (Twilio mode). Twilio Console > Account Info > Account SID |
+| `TWILIO_AUTH_TOKEN` | Optional (Twilio mode). Twilio Console > Account Info > Auth Token (used for REST auth and signature check) |
+| `TWILIO_WHATSAPP_FROM` | Optional (Twilio mode). Twilio sandbox sender number, e.g. `whatsapp:+14155238886` |
+| `PUBLIC_BASE_URL` | Optional (Twilio mode). Your Render URL with **no trailing slash** (used to verify `X-Twilio-Signature`) |
 
 ## 3. Expose your laptop with ngrok
 
@@ -134,6 +138,16 @@ For the full tick-box checklist with exact placeholders, open **[MANUAL_STEPS.md
 8. **Share the bot:** create a `https://wa.me/<countrycode+number>` link and generate a free QR code pointing to it.
 9. **Optional uptime ping:** set up a free **UptimeRobot** monitor pinging `https://<your-render-app>.onrender.com/health` (returns `ok`) every 5 minutes to reduce cold starts.
 
+## 7b. Twilio sandbox mode (alternative to Meta for demos)
+
+You can run this bot through **Twilio's WhatsApp Sandbox** without removing Meta Cloud API mode (`/webhook`):
+
+- **Why:** Meta requires business verification before a live app can message arbitrary real users. Twilio's sandbox lets you demo the bot immediately on real phones while testing or waiting for Meta verification.
+- **How users join:** every sandbox user must first send `join <code>` (shown in your Twilio Console) to the Twilio sandbox number before the bot can reply.
+- **Webhook URL:** set Twilio's **When a message comes in** webhook to **`<PUBLIC_BASE_URL>/twilio`** with method **`POST`**.
+- **Limits change:** Twilio trial credits, sandbox expiration, and 24-hour WhatsApp session rules can change over time, so check the Twilio Console before demos.
+- **Same safety pipeline:** `/twilio` checks `X-Twilio-Signature` (HMAC-SHA1), deduplicates on `MessageSid`, sends `NON_TEXT_MSG` if `NumMedia > 0`, hashes `From` for the hourly rate limit, runs the emergency check first (no AI), and replies through Twilio's REST API with a 1500-character cap.
+
 ## 8. Compliance and privacy
 
 - **Narrow health-information scope:** this bot only answers general health questions from MedlinePlus and openFDA (with a fixed greeting/help reply and no general-purpose assistant features). Meta's WhatsApp Business policy restricts general-purpose AI chatbots, so review the latest WhatsApp Business Solution Terms before launching.
@@ -172,6 +186,9 @@ with `LLM_MODEL`. All provider code lives in one function, `ask_llm()` in `app.p
 - **Why handle greetings and retries in code?** Fixed greeting/help replies answer common words (`hi`, `namaste`, `madad`) instantly without spending free LLM quota, and a single retry on HTTP 429/5xx absorbs brief rate-limit spikes before falling back to `ERROR_MSG`.
 - **Why use keyword search (BM25) on the server instead of ChromaDB?** Render's free tier only provides 512 MB of RAM, and ChromaDB plus its local ONNX embedding model (`all-MiniLM-L6-v2`) exceeds that limit and gets killed with Out of Memory. Pure-Python BM25 uses only the standard library, builds in memory from `./kb`, never imports `chromadb`, and fits comfortably in a tiny fraction of 512 MB.
 - **What is the trade-off between BM25 keyword search and embedding (ChromaDB) search?** BM25 is fast, tiny in RAM, and strong on exact medical terms (like `dengue` or `ibuprofen`), but it misses synonyms or paraphrasing (e.g., matching words that don't share exact spelling). Embeddings capture semantic meaning across differently worded questions, at the cost of much higher memory and startup time—which is why local development uses ChromaDB and the 512 MB server uses BM25.
+- **Why does `/twilio` return an empty `<Response></Response>` and reply via REST?** Twilio only waits about 15 seconds for a webhook response. Running the LLM and retrieval in a background thread, returning empty TwiML immediately (`200 OK`, `text/xml`), and sending the final answer via Twilio's REST API avoids timeouts and duplicate retries.
+- **Why validate `X-Twilio-Signature` with HMAC-SHA1?** Anyone who discovers the `/twilio` URL could send fake POST requests and burn free LLM quota or spam replies. Verifying `X-Twilio-Signature` against `TWILIO_AUTH_TOKEN`, the exact `PUBLIC_BASE_URL/twilio` URL, and sorted form parameters confirms the request really came from Twilio.
+- **Why share one `handle_message()` function between Meta and Twilio?** Both channels go through the exact same safety rules—emergency check first, hashed rate limit, greeting check, dose blocking, and fixed disclaimer—so neither channel can accidentally drift out of sync.
 - **Limitations:** keyword emergency check can miss unusual wording or trigger false alarms; sources are US-based
   (drug brand names in India differ); small knowledge base; translation errors are possible; threads and in-memory
   state suit a demo, not heavy production traffic.

@@ -4,7 +4,9 @@ No network calls, no WhatsApp tokens, and no ChromaDB downloads required.
 Run with: pytest
 """
 
+import base64
 import hashlib
+import hmac
 import os
 import sys
 from pathlib import Path
@@ -31,6 +33,10 @@ def reset_state(monkeypatch):
     app._kw_index = None
     monkeypatch.setattr(app, "WA_VERIFY_TOKEN", "test-verify-token")
     monkeypatch.setattr(app, "WA_APP_SECRET", "")
+    monkeypatch.setattr(app, "TWILIO_ACCOUNT_SID", "AC_TEST_SID")
+    monkeypatch.setattr(app, "TWILIO_AUTH_TOKEN", "test-twilio-token")
+    monkeypatch.setattr(app, "TWILIO_WHATSAPP_FROM", "whatsapp:+14155238886")
+    monkeypatch.setattr(app, "PUBLIC_BASE_URL", "https://example.onrender.com")
     monkeypatch.setattr(app, "RATE_LIMIT_PER_HOUR", 15)
     monkeypatch.setattr(app, "RETRIEVER", "keyword")
 
@@ -335,3 +341,165 @@ def test_keyword_search_empty_kb_returns_empty(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "KB_DIR", tmp_path)
     assert app.ensure_index_ready() == 0
     assert app.search_kb("What is dengue?") == []
+
+
+# --------------------------------------------------------------------------
+# Twilio WhatsApp Sandbox mode (/twilio)
+# --------------------------------------------------------------------------
+def _sign_twilio(token, url, params):
+    payload = url + "".join(f"{k}{params[k]}" for k in sorted(params))
+    digest = hmac.new(token.encode("utf-8"), payload.encode("utf-8"), hashlib.sha1).digest()
+    return base64.b64encode(digest).decode("ascii")
+
+
+def _run_thread_inline(monkeypatch):
+    class InlineThread:
+        def __init__(self, target, args=(), daemon=True):
+            self._target = target
+            self._args = args
+
+        def start(self):
+            self._target(*self._args)
+
+    monkeypatch.setattr(app.threading, "Thread", InlineThread)
+
+
+def test_twilio_valid_and_invalid_signature(monkeypatch):
+    _run_thread_inline(monkeypatch)
+    sent = []
+    monkeypatch.setattr(app, "send_twilio", lambda to, body: sent.append((to, body)))
+    client = app.app.test_client()
+
+    params = {
+        "From": "whatsapp:+919999999999",
+        "Body": "hi",
+        "MessageSid": "SM001",
+        "NumMedia": "0",
+    }
+    url = "https://example.onrender.com/twilio"
+
+    bad = client.post("/twilio", data=params, headers={"X-Twilio-Signature": "wrong"})
+    assert bad.status_code == 403
+    assert sent == []
+
+    good_sig = _sign_twilio("test-twilio-token", url, params)
+    ok = client.post("/twilio", data=params, headers={"X-Twilio-Signature": good_sig})
+    assert ok.status_code == 200
+    assert ok.mimetype == "text/xml"
+    assert ok.get_data(as_text=True) == "<Response></Response>"
+    assert len(sent) == 1
+    assert sent[0][1] == app.MSG["en"]["greeting"]
+
+
+def test_twilio_non_text_message_sends_non_text_msg(monkeypatch):
+    _run_thread_inline(monkeypatch)
+    sent = []
+    monkeypatch.setattr(app, "send_twilio", lambda to, body: sent.append((to, body)))
+    mock_llm = MagicMock()
+    monkeypatch.setattr(app, "ask_llm", mock_llm)
+    client = app.app.test_client()
+
+    params = {
+        "From": "whatsapp:+919999999999",
+        "Body": "",
+        "MessageSid": "SM002",
+        "NumMedia": "1",
+    }
+    sig = _sign_twilio("test-twilio-token", "https://example.onrender.com/twilio", params)
+    resp = client.post("/twilio", data=params, headers={"X-Twilio-Signature": sig})
+
+    assert resp.status_code == 200
+    assert sent == [("whatsapp:+919999999999", app.NON_TEXT_MSG)]
+    mock_llm.assert_not_called()
+
+
+def test_twilio_duplicate_message_sid_ignored(monkeypatch):
+    _run_thread_inline(monkeypatch)
+    sent = []
+    monkeypatch.setattr(app, "send_twilio", lambda to, body: sent.append((to, body)))
+    client = app.app.test_client()
+
+    params = {
+        "From": "whatsapp:+919999999999",
+        "Body": "hi",
+        "MessageSid": "SM_DUP",
+        "NumMedia": "0",
+    }
+    sig = _sign_twilio("test-twilio-token", "https://example.onrender.com/twilio", params)
+
+    r1 = client.post("/twilio", data=params, headers={"X-Twilio-Signature": sig})
+    r2 = client.post("/twilio", data=params, headers={"X-Twilio-Signature": sig})
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert len(sent) == 1
+
+
+def test_twilio_normal_text_calls_pipeline_and_sends_reply(monkeypatch):
+    _run_thread_inline(monkeypatch)
+    sent = []
+    monkeypatch.setattr(app, "send_twilio", lambda to, body: sent.append((to, body)))
+    monkeypatch.setattr(app, "build_reply", lambda text: f"ANSWER:{text}")
+    client = app.app.test_client()
+
+    params = {
+        "From": "whatsapp:+919999999999",
+        "Body": "What is dengue?",
+        "MessageSid": "SM003",
+        "NumMedia": "0",
+    }
+    sig = _sign_twilio("test-twilio-token", "https://example.onrender.com/twilio", params)
+    resp = client.post("/twilio", data=params, headers={"X-Twilio-Signature": sig})
+
+    assert resp.status_code == 200
+    assert sent == [("whatsapp:+919999999999", "ANSWER:What is dengue?")]
+
+
+def test_twilio_emergency_skips_ai(monkeypatch):
+    _run_thread_inline(monkeypatch)
+    sent = []
+    monkeypatch.setattr(app, "send_twilio", lambda to, body: sent.append((to, body)))
+    mock_llm = MagicMock()
+    monkeypatch.setattr(app, "ask_llm", mock_llm)
+    client = app.app.test_client()
+
+    params = {
+        "From": "whatsapp:+919999999999",
+        "Body": "chest pain ho raha hai",
+        "MessageSid": "SM004",
+        "NumMedia": "0",
+    }
+    sig = _sign_twilio("test-twilio-token", "https://example.onrender.com/twilio", params)
+    resp = client.post("/twilio", data=params, headers={"X-Twilio-Signature": sig})
+
+    assert resp.status_code == 200
+    assert "112" in sent[0][1]
+    assert "108" in sent[0][1]
+    mock_llm.assert_not_called()
+
+
+def test_send_twilio_posts_basic_auth_and_redacts_secrets(monkeypatch, capsys):
+    captured = {}
+
+    def fake_post(url, auth=None, data=None, timeout=None):
+        captured["url"] = url
+        captured["auth"] = auth
+        captured["data"] = data
+        r = MagicMock()
+        r.ok = False
+        r.status_code = 400
+        r.text = "error with test-twilio-token and whatsapp:+919999999999"
+        return r
+
+    monkeypatch.setattr(app.requests, "post", fake_post)
+    app.send_twilio("whatsapp:+919999999999", "x" * 2000)
+
+    assert captured["url"] == "https://api.twilio.com/2010-04-01/Accounts/AC_TEST_SID/Messages.json"
+    assert captured["auth"] == ("AC_TEST_SID", "test-twilio-token")
+    assert captured["data"]["From"] == "whatsapp:+14155238886"
+    assert captured["data"]["To"] == "whatsapp:+919999999999"
+    assert len(captured["data"]["Body"]) == 1500
+
+    out = capsys.readouterr().out
+    assert "400" in out
+    assert "test-twilio-token" not in out
+    assert "919999999999" not in out

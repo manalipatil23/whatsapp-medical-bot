@@ -56,6 +56,30 @@ Put these in **both** your local `.env` file (copied from `.env.example`, never 
   - **Where to get it:** Decide yourself (default is `15` if left unset).
   - **Where to put it:** `.env` (`RATE_LIMIT_PER_HOUR`) and/or Render Environment tab (`RATE_LIMIT_PER_HOUR`).
 
+### Optional: Twilio WhatsApp Sandbox mode (`/twilio`)
+
+Only needed if you use the Twilio sandbox alongside or instead of Meta's `/webhook`.
+
+- [ ] **`TWILIO_ACCOUNT_SID`** = `<PASTE_HERE>`
+  - **What it is:** Your Twilio account identifier.
+  - **Where to get it:** Twilio Console (`https://console.twilio.com`) > **Account Info > Account SID**.
+  - **Where to put it:** `.env` and Render Environment tab (`TWILIO_ACCOUNT_SID`).
+
+- [ ] **`TWILIO_AUTH_TOKEN`** = `<PASTE_HERE>`
+  - **What it is:** Secret token used for Twilio REST Basic Auth and verifying `X-Twilio-Signature`.
+  - **Where to get it:** Twilio Console > **Account Info > Auth Token**.
+  - **Where to put it:** `.env` and Render Environment tab (`TWILIO_AUTH_TOKEN`).
+
+- [ ] **`TWILIO_WHATSAPP_FROM`** = `<PASTE_HERE>`
+  - **What it is:** Twilio sandbox WhatsApp sender address (format: `whatsapp:+<number>`).
+  - **Where to get it:** Twilio Console > **Messaging > Try it out > Send a WhatsApp message** (Sandbox settings).
+  - **Where to put it:** `.env` and Render Environment tab (`TWILIO_WHATSAPP_FROM`).
+
+- [ ] **`PUBLIC_BASE_URL`** = `<PASTE_HERE>`
+  - **What it is:** Your Render service URL with **no trailing slash** (e.g. `https://<PASTE_RENDER_APP>.onrender.com`), used to verify `X-Twilio-Signature`.
+  - **Where to get it:** Render dashboard > your web service URL.
+  - **Where to put it:** `.env` and Render Environment tab (`PUBLIC_BASE_URL`).
+
 ---
 
 ## B. Personal details you must supply
@@ -130,6 +154,14 @@ Put these in **both** your local `.env` file (copied from `.env.example`, never 
   - Create a free account at `https://uptimerobot.com`.
   - Add an HTTP(s) monitor pinging `https://<PASTE_RENDER_APP>.onrender.com/health` every 5 minutes.
 
+- [ ] **Optional: set up Twilio WhatsApp Sandbox**
+  - Create a free Twilio trial account at `https://www.twilio.com/try-twilio`.
+  - Open **Messaging > Try it out > Send a WhatsApp message** and note your sandbox number and `join <code>`.
+  - Add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, and `PUBLIC_BASE_URL` (no trailing slash) in Render's **Environment** tab (and `.env` if testing locally).
+  - In **Sandbox settings > When a message comes in**, enter `https://<PASTE_RENDER_APP>.onrender.com/twilio` and select **`POST`**, then **Save**.
+  - On each phone testing the bot, first send `join <PASTE_SANDBOX_CODE>` to the Twilio sandbox number.
+  - Note: Twilio trial and sandbox session limits can change over time.
+
 ---
 
 ## D. Final test list in your own WhatsApp
@@ -156,3 +188,4 @@ Send these messages from your personal phone to the **new real bot number** and 
 | No reply at all | Check Render logs for errors, confirm the `messages` webhook field is subscribed, confirm the app is Live, and confirm `WA_PHONE_NUMBER_ID` is the real number's ID. |
 | Slow first reply (30–60s) | Render free tier waking up from sleep. Optional: set up a free UptimeRobot ping on `/health`. |
 | Model not found / HTTP 404 from Gemini | Gemini model names change. Copy a current free model name from Google AI Studio and update `LLM_MODEL` in Render. |
+| `403` on `POST /twilio` | `X-Twilio-Signature` mismatch: check `TWILIO_AUTH_TOKEN` and confirm `PUBLIC_BASE_URL` has **no trailing slash** and matches the exact URL saved in Twilio Console. |

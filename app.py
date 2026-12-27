@@ -21,6 +21,7 @@ Commands:
     python app.py                           start the Flask server on port 5000
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -47,6 +48,12 @@ WA_ACCESS_TOKEN = os.getenv("WA_ACCESS_TOKEN", "")        # temporary or System 
 WA_PHONE_NUMBER_ID = os.getenv("WA_PHONE_NUMBER_ID", "")  # from Meta dashboard > API Setup
 WA_APP_SECRET = os.getenv("WA_APP_SECRET", "")            # optional: verifies requests really come from Meta
 GRAPH_VERSION = os.getenv("GRAPH_VERSION", "v21.0")
+
+# Optional Twilio WhatsApp Sandbox mode (keeps Meta /webhook untouched)
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
+TWILIO_WHATSAPP_FROM = os.getenv("TWILIO_WHATSAPP_FROM", "")  # e.g. whatsapp:+14155238886
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")  # Render URL, no trailing slash
 
 RAW_LLM_PROVIDER = os.getenv("LLM_PROVIDER", "").strip()
 LLM_PROVIDER = (RAW_LLM_PROVIDER or "claude").lower()  # claude | openai | gemini | ollama
@@ -712,6 +719,30 @@ def send_whatsapp(to, body):
                   "Create a permanent System User token (see README).")
 
 
+def send_twilio(to, body):
+    """Send a WhatsApp reply through Twilio's REST API (never logs token or phone number)."""
+    if not (TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN and TWILIO_WHATSAPP_FROM):
+        print("[warning] Twilio send skipped: missing TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, or TWILIO_WHATSAPP_FROM.")
+        return
+    url = f"https://api.twilio.com/2010-04-01/Accounts/{TWILIO_ACCOUNT_SID}/Messages.json"
+    data = {
+        "From": TWILIO_WHATSAPP_FROM,
+        "To": to,
+        "Body": body[:1500],  # keep safely under Twilio's 1600-character WhatsApp limit
+    }
+    try:
+        r = requests.post(url, auth=(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN), data=data, timeout=20)
+    except requests.RequestException as e:
+        print(f"[error] could not reach Twilio API: {type(e).__name__}")
+        return
+    if not r.ok:
+        err_text = r.text
+        for secret in (TWILIO_AUTH_TOKEN, to, TWILIO_WHATSAPP_FROM):
+            if secret:
+                err_text = err_text.replace(secret, "[redacted]")
+        print(f"[error] twilio send failed {r.status_code}: {err_text}")
+
+
 # --------------------------------------------------------------------------
 # 9. WEBHOOK
 # --------------------------------------------------------------------------
@@ -765,15 +796,30 @@ def valid_signature(raw_body, header):
     return hmac.compare_digest(expected, header or "")
 
 
-def handle_message(msg):
-    """Runs in a background thread so the webhook can answer Meta with 200 immediately."""
+def valid_twilio_signature(url, params, header):
+    """Verify X-Twilio-Signature using HMAC-SHA1 when TWILIO_AUTH_TOKEN is set."""
+    if not TWILIO_AUTH_TOKEN:
+        return True
+    payload = url + "".join(f"{k}{params[k]}" for k in sorted(params))
+    digest = hmac.new(
+        TWILIO_AUTH_TOKEN.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha1,
+    ).digest()
+    expected = base64.b64encode(digest).decode("ascii")
+    return hmac.compare_digest(expected, header or "")
+
+
+def handle_message(msg, sender_fn=None):
+    """Runs in a background thread so webhooks can return 200 immediately."""
+    reply_fn = send_whatsapp if sender_fn is None else sender_fn
     sender = msg.get("from", "")
     try:
         if msg.get("type") != "text":  # image, audio, sticker, ...
             if is_rate_limited(sender):
-                send_whatsapp(sender, RATE_LIMIT_MSG)
+                reply_fn(sender, RATE_LIMIT_MSG)
                 return
-            send_whatsapp(sender, NON_TEXT_MSG)
+            reply_fn(sender, NON_TEXT_MSG)
             return
 
         text = msg["text"]["body"]
@@ -781,19 +827,19 @@ def handle_message(msg):
         emergency_lang = check_emergency(text)
         if emergency_lang:
             print("[log] emergency keyword matched, AI skipped")
-            send_whatsapp(sender, MSG[emergency_lang]["emergency"])
+            reply_fn(sender, MSG[emergency_lang]["emergency"])
             return
 
         if is_rate_limited(sender):
             print(f"[log] rate limit hit for message id={msg.get('id')}")
-            send_whatsapp(sender, RATE_LIMIT_MSG)
+            reply_fn(sender, RATE_LIMIT_MSG)
             return
 
         reply = build_reply(text)
-        send_whatsapp(sender, reply)
+        reply_fn(sender, reply)
     except Exception as e:  # never crash the thread; never log the user's text
         print(f"[error] while handling message {msg.get('id')}: {type(e).__name__}: {e}")
-        send_whatsapp(sender, ERROR_MSG)
+        reply_fn(sender, ERROR_MSG)
 
 
 @app.route("/webhook", methods=["GET"])
@@ -821,6 +867,36 @@ def receive_webhook():
                 print(f"[log] message id={msg.get('id')} type={msg.get('type')}")  # no phone number, no text
                 threading.Thread(target=handle_message, args=(msg,), daemon=True).start()
     return "OK", 200  # always 200 quickly, otherwise Meta retries
+
+
+@app.route("/twilio", methods=["POST"])
+def receive_twilio():
+    """Twilio WhatsApp Sandbox webhook. Returns empty TwiML immediately and replies via REST."""
+    params = request.form.to_dict()
+    callback_url = f"{PUBLIC_BASE_URL}/twilio" if PUBLIC_BASE_URL else request.url
+    if not valid_twilio_signature(callback_url, params, request.headers.get("X-Twilio-Signature")):
+        return "Bad signature", 403
+
+    msg_sid = params.get("MessageSid", "")
+    if msg_sid and already_seen(msg_sid):
+        return Response("<Response></Response>", status=200, mimetype="text/xml")
+
+    try:
+        num_media = int(params.get("NumMedia", "0") or "0")
+    except ValueError:
+        num_media = 0
+
+    msg_type = "media" if num_media > 0 else "text"
+    print(f"[log] twilio message id={msg_sid} type={msg_type}")  # no phone number, no text
+
+    msg = {
+        "id": msg_sid,
+        "from": params.get("From", ""),
+        "type": msg_type,
+        "text": {"body": params.get("Body", "")},
+    }
+    threading.Thread(target=handle_message, args=(msg, send_twilio), daemon=True).start()
+    return Response("<Response></Response>", status=200, mimetype="text/xml")
 
 
 @app.route("/health", methods=["GET"])
@@ -861,6 +937,19 @@ def check_startup_config():
     ]
     if missing_wa:
         print(f"[warning] missing WhatsApp environment variables: {', '.join(missing_wa)}")
+
+    twilio_vars = [
+        ("TWILIO_ACCOUNT_SID", TWILIO_ACCOUNT_SID),
+        ("TWILIO_AUTH_TOKEN", TWILIO_AUTH_TOKEN),
+        ("TWILIO_WHATSAPP_FROM", TWILIO_WHATSAPP_FROM),
+        ("PUBLIC_BASE_URL", PUBLIC_BASE_URL),
+    ]
+    missing_twilio = [name for name, val in twilio_vars if not val]
+    if missing_twilio and len(missing_twilio) < len(twilio_vars):
+        print(f"[warning] Twilio mode is partially configured; missing: {', '.join(missing_twilio)}")
+    elif missing_twilio:
+        print("[warning] Twilio env vars unset (needed only if using /twilio): "
+              f"{', '.join(missing_twilio)}")
 
     missing_llm = []
     if not RAW_LLM_PROVIDER:
