@@ -136,7 +136,7 @@ For the full tick-box checklist with exact placeholders, open **[MANUAL_STEPS.md
 - **Narrow health-information scope:** this bot only answers general health questions from MedlinePlus and openFDA (with a fixed greeting/help reply and no general-purpose assistant features). Meta's WhatsApp Business policy restricts general-purpose AI chatbots, so review the latest WhatsApp Business Solution Terms before launching.
 - **Third-party AI processing:** free LLM tiers (such as Gemini free tier) may use prompts to improve their products. Users should **not** share personal details or medical records.
 - **Minimal data:** no database stores chats, phone numbers, or health data. Logs record only message IDs and message type. Rate limiting keeps a SHA-256 hash of the sender number in memory only for 1 hour (cleared on restart).
-- **Contact:** `[YOUR EMAIL HERE]`
+- **Contact:** `manali23.patil.00@gmail.com`
 
 ## Safety rules built into the code
 
