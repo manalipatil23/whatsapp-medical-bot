@@ -23,5 +23,10 @@ services:
         sync: false
       - key: LLM_MODEL
         sync: false
+      - key: RETRIEVER
+        value: keyword
+      # Render free tier has 512 MB RAM, so keyword (pure-Python BM25) mode is used.
+      # Local development defaults to ChromaDB when RENDER is not set.
       # Optional vars you can add manually in the Render dashboard:
-      # OPENFDA_API_KEY, RATE_LIMIT_PER_HOUR (default 15), MAX_DISTANCE (default 0.75)
+      # OPENFDA_API_KEY, RATE_LIMIT_PER_HOUR (default 15), MAX_DISTANCE (default 0.75),
+      # MIN_KEYWORD_SCORE (default 2.0)

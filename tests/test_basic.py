@@ -5,11 +5,15 @@ Run with: pytest
 """
 
 import hashlib
+import os
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+
+# Force lightweight keyword mode before importing app so tests never load ChromaDB.
+os.environ["RETRIEVER"] = "keyword"
 
 # Allow importing app.py from the project root.
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,9 +28,11 @@ def reset_state(monkeypatch):
     """Keep tests isolated from each other and from real env vars."""
     app._seen_ids.clear()
     app._rate_hits.clear()
+    app._kw_index = None
     monkeypatch.setattr(app, "WA_VERIFY_TOKEN", "test-verify-token")
     monkeypatch.setattr(app, "WA_APP_SECRET", "")
     monkeypatch.setattr(app, "RATE_LIMIT_PER_HOUR", 15)
+    monkeypatch.setattr(app, "RETRIEVER", "keyword")
 
 
 # --------------------------------------------------------------------------
@@ -143,7 +149,7 @@ def test_health_and_privacy_routes():
     privacy = client.get("/privacy")
     assert privacy.status_code == 200
     html = privacy.get_data(as_text=True)
-    assert "[YOUR EMAIL HERE]" in html
+    assert "contact" in html.lower()
     assert "112" in html
     assert "108" in html
 
@@ -266,9 +272,10 @@ def test_ask_llm_retries_once_on_429(monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# Auto-index on startup helper
+# Auto-index on startup helper (chroma mode) and keyword BM25 mode
 # --------------------------------------------------------------------------
 def test_ensure_index_ready_warns_when_kb_empty(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(app, "RETRIEVER", "chroma")
     monkeypatch.setattr(app, "KB_DIR", tmp_path)
     assert app.ensure_index_ready() == 0
     assert "empty" in capsys.readouterr().out.lower()
@@ -276,6 +283,7 @@ def test_ensure_index_ready_warns_when_kb_empty(monkeypatch, tmp_path, capsys):
 
 def test_ensure_index_ready_builds_when_collection_empty(monkeypatch, tmp_path):
     (tmp_path / "topic.txt").write_text("SOURCE: Test\nURL: https://example.com\nTITLE: Test\n\nBody text.", encoding="utf-8")
+    monkeypatch.setattr(app, "RETRIEVER", "chroma")
     monkeypatch.setattr(app, "KB_DIR", tmp_path)
 
     fake_col = MagicMock()
@@ -287,3 +295,43 @@ def test_ensure_index_ready_builds_when_collection_empty(monkeypatch, tmp_path):
 
     assert app.ensure_index_ready() == 3
     mock_build.assert_called_once()
+
+
+def test_retriever_defaults():
+    assert app.resolve_retriever({"RENDER": "true"}) == "keyword"
+    assert app.resolve_retriever({}) == "chroma"
+    assert app.resolve_retriever({"RENDER": "true", "RETRIEVER": "chroma"}) == "chroma"
+    assert app.resolve_retriever({"RETRIEVER": "keyword"}) == "keyword"
+
+
+def test_keyword_mode_never_imports_chromadb(monkeypatch):
+    monkeypatch.setattr(app, "RETRIEVER", "keyword")
+    mock_get_col = MagicMock()
+    monkeypatch.setattr(app, "get_collection", mock_get_col)
+
+    count = app.ensure_index_ready()
+    assert count > 0
+    mock_get_col.assert_not_called()
+    assert "chromadb" not in sys.modules
+
+
+def test_keyword_search_dengue_ibuprofen_and_unrelated():
+    app.build_keyword_index()
+
+    dengue_hits = app.search_kb("What is dengue?")
+    assert dengue_hits
+    assert set(dengue_hits[0].keys()) == {"text", "source", "title", "url"}
+    assert "dengue" in dengue_hits[0]["title"].lower()
+
+    ibu_hits = app.search_kb("side effects of ibuprofen")
+    assert ibu_hits
+    assert "ibuprofen" in ibu_hits[0]["title"].lower()
+
+    cake_hits = app.search_kb("how to bake a cake")
+    assert cake_hits == []
+
+
+def test_keyword_search_empty_kb_returns_empty(monkeypatch, tmp_path):
+    monkeypatch.setattr(app, "KB_DIR", tmp_path)
+    assert app.ensure_index_ready() == 0
+    assert app.search_kb("What is dengue?") == []

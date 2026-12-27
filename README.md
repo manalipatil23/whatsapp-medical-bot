@@ -12,7 +12,7 @@ It answers only from free, trusted sources (MedlinePlus and openFDA drug labels)
 WhatsApp -> Meta Cloud API -> POST /webhook (Flask)
    1. Emergency keywords?  -> reply 112 / 108, AI is skipped
    2. LLM: detect language + translate question to English
-   3. ChromaDB: top 4 matching chunks from ./kb
+   3. Retriever: top 4 matching chunks from ./kb (ChromaDB locally, BM25 keyword mode on Render)
    4. LLM: answer ONLY from those chunks, in the user's language
    5. Code adds source line + fixed disclaimer
    6. Graph API /messages -> user
@@ -63,6 +63,8 @@ python app.py                      # runs on http://localhost:5000
 | `WA_PHONE_NUMBER_ID` | Meta dashboard > WhatsApp > API Setup |
 | `WA_APP_SECRET` | Optional. App settings > Basic > App secret. Enables signature checking |
 | `LLM_PROVIDER` / `LLM_API_KEY` / `LLM_MODEL` | `gemini` (recommended free tier), `claude` (code default), `openai`, `ollama`. Set `LLM_MODEL` explicitly to a current model name |
+| `RETRIEVER` | `chroma` (default locally) or `keyword` (pure-Python BM25, default when `RENDER` is set). Explicit `RETRIEVER` always wins |
+| `MIN_KEYWORD_SCORE` | Optional. Minimum BM25 score in `keyword` mode (default `2.0`). Chunks below it are ignored |
 | `RATE_LIMIT_PER_HOUR` | Optional. Max non-emergency messages per sender per hour in memory (default `15`) |
 | `OPENFDA_API_KEY` | Optional. Free key from `open.fda.gov` for higher `fetch_data.py` rate limits |
 
@@ -121,10 +123,11 @@ If nothing arrives, check the terminal for `[error] send failed ...`.
 
 For the full tick-box checklist with exact placeholders, open **[MANUAL_STEPS.md](MANUAL_STEPS.md)**.
 
-1. **Commit `kb/`, never `.env`:** run `python fetch_data.py` locally and commit `./kb/*.txt` so the free host can rebuild ChromaDB automatically on startup (free hosts wipe local files on restart). Confirm `.env` is ignored by `.gitignore`.
+1. **Commit `kb/`, never `.env`:** run `python fetch_data.py` locally and commit `./kb/*.txt` so the free host can build its index automatically on startup (free hosts wipe local files on restart). Confirm `.env` is ignored by `.gitignore`.
 2. **Host the privacy policy on GitHub Pages:** in your GitHub repo go to **Settings > Pages**, pick branch `main` and folder `/docs`, and save. Replace `[YOUR EMAIL HERE]` in `docs/privacy.html` and below. Flask also serves the same page at `/privacy`.
 3. **Deploy on Render (free web service):** create a Web Service from your GitHub repo (or use `render.yaml`). Render runs `pip install -r requirements.txt` and starts `gunicorn app:app --workers 1 --threads 4 --timeout 120` (from `Procfile`).
-4. **Set environment variables in Render:** add `WA_VERIFY_TOKEN`, `WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_APP_SECRET`, `LLM_PROVIDER`, `LLM_API_KEY`, and `LLM_MODEL` (plus optional `RATE_LIMIT_PER_HOUR`). No secret values belong in git.
+   - **Memory note (512 MB limit):** Render's free tier has 512 MB RAM, which ChromaDB + its ONNX embedding model exceeds. When `RENDER` is set (and in `render.yaml`), `RETRIEVER` defaults to `keyword` (pure-Python BM25 in memory, never imports `chromadb`). Local development still defaults to **ChromaDB**.
+4. **Set environment variables in Render:** add `WA_VERIFY_TOKEN`, `WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_APP_SECRET`, `LLM_PROVIDER`, `LLM_API_KEY`, and `LLM_MODEL` (plus optional `RATE_LIMIT_PER_HOUR`, `MIN_KEYWORD_SCORE`). `RETRIEVER=keyword` is set in `render.yaml`. No secret values belong in git.
 5. **Add a real WhatsApp number in Meta:** go to **WhatsApp > API Setup > Add phone number**. Use a spare SIM that is **not** already on WhatsApp or WhatsApp Business, verify by SMS/call, and wait for the display name review. Update `WA_PHONE_NUMBER_ID` to the real number's ID.
 6. **Point the webhook to Render:** set Callback URL to `https://<your-render-app>.onrender.com/webhook` with your `WA_VERIFY_TOKEN`, verify and save, and subscribe to `messages`.
 7. **Switch the Meta app to Live mode:** in **App settings > Basic**, paste your GitHub Pages privacy policy URL, add an app icon and category, then switch the app to **Live**.
@@ -167,6 +170,8 @@ with `LLM_MODEL`. All provider code lives in one function, `ask_llm()` in `app.p
 - **How does the bot survive restarts on a free host?** Free hosts wipe local disk on restart, so `./kb/*.txt` is committed to git and `ensure_index_ready()` automatically rebuilds the ChromaDB index at startup behind a thread lock if it is empty.
 - **How does rate limiting protect privacy and API quota?** Counters are kept only in memory for 1 hour and keyed by a one-way SHA-256 hash of the sender number, so raw phone numbers are never stored or logged. Emergency messages always bypass the rate limit.
 - **Why handle greetings and retries in code?** Fixed greeting/help replies answer common words (`hi`, `namaste`, `madad`) instantly without spending free LLM quota, and a single retry on HTTP 429/5xx absorbs brief rate-limit spikes before falling back to `ERROR_MSG`.
+- **Why use keyword search (BM25) on the server instead of ChromaDB?** Render's free tier only provides 512 MB of RAM, and ChromaDB plus its local ONNX embedding model (`all-MiniLM-L6-v2`) exceeds that limit and gets killed with Out of Memory. Pure-Python BM25 uses only the standard library, builds in memory from `./kb`, never imports `chromadb`, and fits comfortably in a tiny fraction of 512 MB.
+- **What is the trade-off between BM25 keyword search and embedding (ChromaDB) search?** BM25 is fast, tiny in RAM, and strong on exact medical terms (like `dengue` or `ibuprofen`), but it misses synonyms or paraphrasing (e.g., matching words that don't share exact spelling). Embeddings capture semantic meaning across differently worded questions, at the cost of much higher memory and startup time—which is why local development uses ChromaDB and the 512 MB server uses BM25.
 - **Limitations:** keyword emergency check can miss unusual wording or trigger false alarms; sources are US-based
   (drug brand names in India differ); small knowledge base; translation errors are possible; threads and in-memory
   state suit a demo, not heavy production traffic.

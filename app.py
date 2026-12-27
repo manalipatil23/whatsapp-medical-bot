@@ -9,7 +9,8 @@ What happens to ONE incoming message:
      3. Greeting / help check    (plain Python, NO AI)  -> fixed welcome/help reply
      4. LLM call #1: detect language (en/hi/mr, native or Roman script)
                      + translate the question to English
-     5. ChromaDB: fetch the 4 most similar chunks from ./kb
+     5. Retriever: fetch up to 4 matching chunks from ./kb
+                   (ChromaDB locally, or lightweight BM25 keyword mode on Render)
      6. LLM call #2: answer ONLY from those chunks, in the user's language
      7. Safety guards in code (no doses) + fixed disclaimer + source line
      8. Send through Graph API  /{PHONE_NUMBER_ID}/messages
@@ -23,12 +24,13 @@ Commands:
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import sys
 import threading
 import time
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 from pathlib import Path
 
 import requests
@@ -71,13 +73,37 @@ def _get_int_env(name, default):
         return default
 
 
+def _get_float_env(name, default):
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        print(f"[warning] invalid number for {name}; using default {default}")
+        return default
+
+
+def resolve_retriever(env=None):
+    """Return 'keyword' on Render (RENDER env var set), else 'chroma'. Explicit RETRIEVER wins."""
+    src = os.environ if env is None else env
+    explicit = src.get("RETRIEVER", "").strip().lower()
+    if explicit:
+        return explicit
+    return "keyword" if src.get("RENDER", "").strip() else "chroma"
+
+
 BASE_DIR = Path(__file__).resolve().parent
 KB_DIR = BASE_DIR / "kb"
 PRIVACY_HTML = BASE_DIR / "docs" / "privacy.html"
 CHROMA_DIR = str(BASE_DIR / "chroma_store")
 COLLECTION_NAME = "medical_kb"
+RETRIEVER = resolve_retriever()                        # "chroma" (local) | "keyword" (BM25, low RAM)
 TOP_K = 4                                              # number of chunks given to the LLM
-MAX_DISTANCE = float(os.getenv("MAX_DISTANCE", "0.75"))  # cosine distance; bigger = less similar. Tune it.
+MAX_DISTANCE = _get_float_env("MAX_DISTANCE", 0.75)    # Chroma cosine distance; bigger = less similar
+MIN_KEYWORD_SCORE = _get_float_env("MIN_KEYWORD_SCORE", 2.0)  # minimum BM25 score in keyword mode
+BM25_K1 = 1.5
+BM25_B = 0.75
 MAX_INPUT_CHARS = 500                                  # cut very long messages (cost + abuse control)
 RATE_LIMIT_PER_HOUR = _get_int_env("RATE_LIMIT_PER_HOUR", 15)
 RATE_LIMIT_WINDOW_SECONDS = 3600
@@ -352,8 +378,34 @@ def detect_and_translate(text):
 # 6. KNOWLEDGE BASE: build index (ingest) and search (retrieve)
 # --------------------------------------------------------------------------
 _chroma_client = None
+_kw_index = None  # pure-Python BM25 index used when RETRIEVER == "keyword"
 _index_lock = threading.Lock()
 _startup_done = False
+
+STOPWORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "what", "which",
+    "who", "whom", "this", "that", "these", "those", "of", "in", "on", "at", "to", "for",
+    "from", "with", "by", "about", "into", "through", "over", "under", "and", "or", "but",
+    "if", "as", "it", "its", "my", "your", "our", "their", "me", "you", "us", "them", "i",
+    "we", "he", "she", "they", "do", "does", "did", "can", "could", "should", "would", "will",
+    "shall", "may", "might", "have", "has", "had", "how", "why", "when", "where", "there",
+    "here", "very", "just", "also", "so", "no", "not", "only", "than", "then", "some", "any",
+    "all", "more", "most", "other", "such", "own", "same", "too", "both", "each", "few",
+    "many", "much", "off", "out", "up", "down", "again", "once", "during", "before", "after",
+    "above", "below", "between", "because", "until", "while",
+}
+
+
+def tokenize(text):
+    """Lowercase, keep letters/digits, drop English stopwords, lightly strip plural 's'."""
+    tokens = []
+    for word in re.findall(r"[a-z0-9]+", (text or "").lower()):
+        if word in STOPWORDS:
+            continue
+        if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+            word = word[:-1]
+        tokens.append(word)
+    return tokens
 
 
 def get_client():
@@ -394,10 +446,111 @@ def chunk_text(body, size=900):
     return chunks
 
 
-def build_index():
+def load_kb_chunks():
+    """Read ./kb/*.txt and return (file_count, chunk_dicts) shared by both retrievers."""
     kb_files = sorted(KB_DIR.glob("*.txt")) if KB_DIR.exists() else []
-    if not kb_files:
+    items = []
+    for f in kb_files:
+        meta, body = parse_kb_file(f)
+        title = meta.get("TITLE", "")
+        for i, chunk in enumerate(chunk_text(body)):
+            items.append({
+                "id": f"{f.stem}-{i}",
+                "text": f"{title}: {chunk}",  # title prefix helps the search match
+                "source": meta.get("SOURCE", ""),
+                "title": title,
+                "url": meta.get("URL", ""),
+            })
+    return len(kb_files), items
+
+
+def build_keyword_index():
+    """Build an in-memory pure-Python BM25 index (no ChromaDB, no numpy, no downloads)."""
+    global _kw_index
+    file_count, items = load_kb_chunks()
+    if not file_count:
         print(f"[warning] No .txt files in {KB_DIR}. Run: python fetch_data.py")
+        _kw_index = None
+        return 0
+    if not items:
+        print(f"[warning] No indexable text found in {KB_DIR}.")
+        _kw_index = None
+        return 0
+
+    docs = []
+    doc_freq = Counter()
+    total_len = 0
+    for item in items:
+        # item["text"] already starts with "{title}: ", so adding tokenize(title) once more
+        # counts title words twice to boost title matches.
+        tokens = tokenize(item["text"]) + tokenize(item["title"])
+        tf = Counter(tokens)
+        dl = len(tokens)
+        total_len += dl
+        for term in tf:
+            doc_freq[term] += 1
+        docs.append({
+            "chunk": {
+                "text": item["text"],
+                "source": item["source"],
+                "title": item["title"],
+                "url": item["url"],
+            },
+            "tf": tf,
+            "dl": dl,
+        })
+
+    num_docs = len(docs)
+    avgdl = total_len / num_docs if num_docs else 1.0
+    idf = {
+        term: math.log((num_docs - df + 0.5) / (df + 0.5) + 1.0)
+        for term, df in doc_freq.items()
+    }
+    _kw_index = {"docs": docs, "avgdl": avgdl, "idf": idf}
+    print(f"[log] Built BM25 keyword index with {num_docs} chunks from {file_count} files.")
+    return num_docs
+
+
+def search_keyword_kb(english_question):
+    """Score chunks with BM25 and return up to TOP_K chunks with score >= MIN_KEYWORD_SCORE."""
+    if _kw_index is None:
+        with _index_lock:
+            if _kw_index is None:
+                build_keyword_index()
+    if not _kw_index or not _kw_index["docs"]:
+        return []
+
+    query_tokens = tokenize(english_question)
+    if not query_tokens:
+        return []
+
+    idf = _kw_index["idf"]
+    avgdl = _kw_index["avgdl"]
+    scored = []
+    for entry in _kw_index["docs"]:
+        tf_map = entry["tf"]
+        dl = entry["dl"]
+        score = 0.0
+        for term in query_tokens:
+            tf = tf_map.get(term, 0)
+            if not tf:
+                continue
+            denom = tf + BM25_K1 * (1.0 - BM25_B + BM25_B * dl / avgdl)
+            score += idf.get(term, 0.0) * (tf * (BM25_K1 + 1.0)) / denom
+        if score >= MIN_KEYWORD_SCORE:
+            scored.append((score, entry["chunk"]))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [chunk for _, chunk in scored[:TOP_K]]
+
+
+def build_index():
+    file_count, items = load_kb_chunks()
+    if not file_count:
+        print(f"[warning] No .txt files in {KB_DIR}. Run: python fetch_data.py")
+        return 0
+    if not items:
+        print(f"[warning] No indexable text found in {KB_DIR}.")
         return 0
     client = get_client()
     try:
@@ -405,25 +558,23 @@ def build_index():
     except Exception:
         pass
     col = get_collection()
-    ids, docs, metas = [], [], []
-    for f in kb_files:
-        meta, body = parse_kb_file(f)
-        for i, chunk in enumerate(chunk_text(body)):
-            ids.append(f"{f.stem}-{i}")
-            docs.append(f"{meta.get('TITLE', '')}: {chunk}")  # title helps the search match
-            metas.append({"source": meta.get("SOURCE", ""), "title": meta.get("TITLE", ""), "url": meta.get("URL", "")})
-    if not ids:
-        print(f"[warning] No indexable text found in {KB_DIR}.")
-        return 0
+    ids = [item["id"] for item in items]
+    docs = [item["text"] for item in items]
+    metas = [{"source": item["source"], "title": item["title"], "url": item["url"]} for item in items]
     for start in range(0, len(ids), 100):
         col.add(ids=ids[start:start + 100], documents=docs[start:start + 100], metadatas=metas[start:start + 100])
-    print(f"[log] Indexed {len(ids)} chunks from {len(kb_files)} files.")
+    print(f"[log] Indexed {len(ids)} chunks from {file_count} files.")
     return len(ids)
 
 
 def ensure_index_ready():
-    """On startup, rebuild the ChromaDB index if it is missing/empty and ./kb has .txt files."""
+    """On startup, prepare the active retriever ('keyword' BM25 or 'chroma')."""
     with _index_lock:
+        if RETRIEVER == "keyword":
+            return build_keyword_index()
+        if RETRIEVER != "chroma":
+            print(f"[warning] Unknown RETRIEVER='{RETRIEVER}'. Use 'chroma' or 'keyword'.")
+            return 0
         kb_files = sorted(KB_DIR.glob("*.txt")) if KB_DIR.exists() else []
         if not kb_files:
             print(f"[warning] {KB_DIR} is empty or missing; skipping auto-index. "
@@ -439,7 +590,11 @@ def ensure_index_ready():
 
 
 def search_kb(english_question):
-    """Return up to TOP_K chunks that are close enough to the question."""
+    """Return up to TOP_K chunks matching the question using the configured RETRIEVER."""
+    if RETRIEVER == "keyword":
+        return search_keyword_kb(english_question)
+    if RETRIEVER != "chroma":
+        raise ValueError(f"Unknown RETRIEVER: {RETRIEVER}")
     col = get_collection()
     if col.count() == 0:
         raise RuntimeError("Index is empty. Run: python fetch_data.py  then  python app.py ingest")
@@ -692,6 +847,10 @@ def home():
 # --------------------------------------------------------------------------
 def check_startup_config():
     """Warn if required env vars look unset. Never prints secret values."""
+    print(f"[log] Retriever mode: {RETRIEVER}")
+    if RETRIEVER not in ("chroma", "keyword"):
+        print(f"[warning] Unknown RETRIEVER='{RETRIEVER}'. Expected 'chroma' or 'keyword'.")
+
     missing_wa = [
         name for name, val in [
             ("WA_VERIFY_TOKEN", WA_VERIFY_TOKEN),
